@@ -677,6 +677,15 @@ export interface components {
              * @enum {string|null}
              */
             motor_position?: "front" | "rear" | null;
+            /** @description Factory internal reduction excluding motor pinion and spur. Omitted or null if unknown. */
+            internal_ratio?: number | null;
+            /**
+             * @description Advanced layout capability, configured explicitly by a catalog administrator. Omission means standard.
+             * @enum {string}
+             */
+            transmission_type?: "standard" | "mst_three_stage";
+            /** @description Optional complete factory tooth counts for mst_three_stage only. */
+            factory_gears?: components["schemas"]["MSTGearPairs"] | null;
         };
         /** @description Independent optional components per axle. Empty/null blocks and parents are omitted. Additive schema-v1 extension without defaults or migration. */
         RunningGear: {
@@ -727,8 +736,34 @@ export interface components {
             front: components["schemas"]["AxleRunningGearManufacturers"] | null;
             rear: components["schemas"]["AxleRunningGearManufacturers"] | null;
         };
+        /** @description MST three-stage reduction. The driven gears are Gear A, Tail Gear A and Big Bevel Gear, paired with Gear B, Tail Gear B and Small Bevel Gear respectively. */
+        MSTGearPairs: {
+            gear_a: number;
+            gear_b: number;
+            tail_gear_a: number;
+            tail_gear_b: number;
+            big_bevel_gear: number;
+            small_bevel_gear: number;
+        };
+        /** @description Optional gearing snapshot. Unspecified teeth or ratio leave FDR unavailable. Stock resolves the ratio on the server and preserves an existing same-model snapshot unless explicitly refreshed. Custom accepts an optional user ratio. Advanced requires a supported layout and all six internal tooth counts. The server calculates the effective Advanced ratio. Internal gears and layout are invalid in Stock and Custom. FDR is derived from saved values and is not stored. */
+        Gearing: {
+            pinion_teeth?: number | null;
+            spur_teeth?: number | null;
+            /** @enum {string} */
+            mode: "stock" | "custom" | "advanced";
+            /** @description Effective internal reduction. The server supplies this value in Stock and Advanced. */
+            internal_ratio?: number | null;
+            /**
+             * @description Required exclusively in Advanced. Saved as a stable layout identity.
+             * @enum {string}
+             */
+            transmission_type?: "mst_three_stage";
+            internal_gears?: components["schemas"]["MSTGearPairs"];
+        } & unknown;
         /** @description Schema version 1 technical document. All sections are optional; null sections are omitted on output. Unknown fields are rejected on input. Explicit numeric zero is preserved; omitted/null optional numeric values are unknown. PATCH replaces this entire document, without a deep merge. Weight distribution is additive schema-v1 JSONB and needs no database migration. */
         SetupDataV1: {
+            /** @description Optional gearing. Omit from the replacement data document or supply null to remove. */
+            gearing?: components["schemas"]["Gearing"] | null;
             running_gear?: components["schemas"]["RunningGear"] | null;
             front_steering_knuckle?: components["schemas"]["SteeringKnuckle"] | null;
             rear_differential?: components["schemas"]["RearDifferential"] | null;
@@ -1036,6 +1071,8 @@ export interface components {
         };
         /** @description True partial top-level update. Every omitted field stays unchanged. Only notes and chassis_model_id may be explicitly null to clear. Title, visibility and data cannot be null. Supplied data replaces the complete schema-v1 document, without recursive merge. Empty object is allowed. Owner_id/schema_version and unknown fields are rejected. JSON body limit: 256 KiB. */
         PatchSetup: {
+            /** @description When true, re-resolve the current catalog ratio for resulting Stock gearing. Not persisted. */
+            refresh_stock_gearing?: boolean;
             /** @description Whitespace is trimmed. Must remain non-empty and contain no null bytes. */
             title?: string;
             /**

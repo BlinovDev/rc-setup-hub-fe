@@ -45,6 +45,16 @@ const base = {
   created_at: user.created_at,
   updated_at: user.created_at,
 };
+const gearingBrand = "33333333-3333-4333-8333-333333333333";
+const gearingModel = "44444444-4444-4444-8444-444444444444";
+const factoryGears = {
+  gear_a: 30,
+  gear_b: 28,
+  tail_gear_a: 38,
+  tail_gear_b: 19,
+  big_bevel_gear: 40,
+  small_bevel_gear: 13,
+};
 let browser;
 try {
   for (let i = 0; i < 100; i++) {
@@ -118,6 +128,19 @@ try {
           }
           if (p === "/api/v1/chassis/brands")
             return route.fulfill({ headers, json: [] });
+          if (p === `/api/v1/chassis/brands/${gearingBrand}/models`)
+            return route.fulfill({
+              headers,
+              json: [
+                {
+                  id: gearingModel,
+                  name: "Model",
+                  internal_ratio: 2.6,
+                  transmission_type: "mst_three_stage",
+                  factory_gears: factoryGears,
+                },
+              ],
+            });
           if (p === "/api/v1/me/setups")
             return route.fulfill({ headers, json: [saved] });
           if (p === "/api/v1/setups" && r.method() === "POST") {
@@ -516,6 +539,82 @@ try {
         );
         assert.equal(patches.length, 3);
         assert.equal(posts.length, 1);
+        if (width === 320 || width === 1280) {
+          member = true;
+          // The previous read-only comparison deliberately used invalid legacy 0.
+          saved.data.suspension.front.upper_arm_length_mm = 43.5;
+          saved.chassis_model_id = gearingModel;
+          saved.chassis = {
+            brand_id: gearingBrand,
+            brand_name: "Brand",
+            model_id: gearingModel,
+            model_name: "Model",
+          };
+          await page.goto(origin + `/my/setups/${id}/edit`);
+          await select("Gearing");
+          const stock = page.getByRole("radio", { name: "Stock", exact: true });
+          const custom = page.getByRole("radio", {
+            name: "Custom",
+            exact: true,
+          });
+          const advanced = page.getByRole("radio", {
+            name: "Advanced",
+            exact: true,
+          });
+          await advanced.waitFor();
+          assert(await stock.isChecked());
+          const boxes = await Promise.all(
+            [stock, custom, advanced].map((radio) =>
+              radio.locator("..").boundingBox(),
+            ),
+          );
+          assert(
+            boxes.every(
+              (box) =>
+                box &&
+                Math.abs(box.y - boxes[0].y) < 1 &&
+                Math.abs(box.width - boxes[0].width) < 1,
+            ),
+            "equal-width gearing segments stay on one row",
+          );
+          await input("Pinion (T)").fill("24");
+          await input("Spur (T)").fill("84");
+          const fdr = page.getByLabel("Final Drive Ratio", { exact: true });
+          assert.equal(await fdr.textContent(), "9.10:1");
+          await stock.focus();
+          await page.keyboard.press("ArrowRight");
+          assert(await custom.isChecked());
+          await input("Custom internal ratio").fill("2,85");
+          assert.equal(await fdr.textContent(), "9.98:1");
+          await custom.focus();
+          await page.keyboard.press("ArrowRight");
+          assert(await advanced.isChecked());
+          assert.equal(await input("Gear B (driving) (T)").inputValue(), "28");
+          assert.equal(await fdr.textContent(), "23.08:1");
+          assert(
+            await page.evaluate(
+              () => document.documentElement.scrollWidth <= innerWidth + 1,
+            ),
+            "Advanced gearing overflows page",
+          );
+          await page.keyboard.press("ArrowLeft");
+          assert.equal(
+            await input("Custom internal ratio").inputValue(),
+            "2,85",
+          );
+          await button("Save setup").click();
+          await page
+            .getByRole("link", { name: "Edit setup", exact: true })
+            .waitFor();
+          assert.deepEqual(patches.at(-1).data.gearing, {
+            mode: "custom",
+            pinion_teeth: 24,
+            spur_teeth: 84,
+            internal_ratio: 2.85,
+          });
+          assert(await page.getByText("9.98:1", { exact: true }).isVisible());
+          assert.equal(patches.length, 4);
+        }
         assert.deepEqual(errors, []);
         assert.deepEqual(unexpected, []);
         console.log(

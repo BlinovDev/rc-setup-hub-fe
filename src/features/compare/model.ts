@@ -1,3 +1,4 @@
+import { finalDriveRatio, formatDriveRatio } from "../setups/gearing";
 import { isUuid } from "../search/filters";
 import type { components } from "../../api/generated/schema";
 import { chassisLabel } from "../setups/api";
@@ -38,6 +39,22 @@ function sections(setup: Setup): TechnicalSection[] {
       mountManufacturers: setup.lower_arm_mount_manufacturers,
       knuckleManufacturer: setup.front_steering_knuckle_manufacturer,
     }),
+    ...(setup.data.gearing
+      ? [
+          {
+            title: "Gearing",
+            values: [
+              [
+                "Final Drive Ratio",
+                finalDriveRatio(setup.data.gearing),
+                undefined,
+                undefined,
+                "fdr",
+              ],
+            ] as TechnicalSection["values"],
+          },
+        ]
+      : []),
     ...(weight && calculated
       ? [
           {
@@ -136,11 +153,13 @@ function entries(section: TechnicalSection) {
     group.push({
       label: link ? `${label.trim()} (mm)` : label,
       value:
-        key.startsWith("weight:grams:") && typeof value === "number"
-          ? formatGrams(value)
-          : link && typeof value === "string"
-            ? value.replace(/ mm$/, "")
-            : value,
+        key === "fdr" && typeof value === "number"
+          ? formatDriveRatio(value)
+          : key.startsWith("weight:grams:") && typeof value === "number"
+            ? formatGrams(value)
+            : link && typeof value === "string"
+              ? value.replace(/ mm$/, "")
+              : value,
       identity: canonical ?? value,
     });
     groups.set(key, group);
@@ -185,7 +204,10 @@ export function comparisonSections(
             r = b.get(key);
           const left = l?.value ?? null,
             right = r?.value ?? null;
-          const different = (l?.identity ?? null) !== (r?.identity ?? null);
+          const gearing = key === "fdr:0";
+          const different = gearing
+            ? left !== right
+            : (l?.identity ?? null) !== (r?.identity ?? null);
           return {
             key,
             label: l?.label ?? r!.label,
@@ -194,8 +216,14 @@ export function comparisonSections(
             different,
             belowDisplayPrecision:
               key.startsWith("weight:") && different && left === right,
-            leftNumber: typeof l?.identity === "number" ? l.identity : null,
-            rightNumber: typeof r?.identity === "number" ? r.identity : null,
+            leftNumber:
+              (!gearing || different) && typeof l?.identity === "number"
+                ? l.identity
+                : null,
+            rightNumber:
+              (!gearing || different) && typeof r?.identity === "number"
+                ? r.identity
+                : null,
           };
         })
         .filter(

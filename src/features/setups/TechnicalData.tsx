@@ -1,4 +1,11 @@
 import {
+  finalDriveRatio,
+  formatDriveRatio,
+  gearingModes,
+  mstGearGroups,
+  type Gearing,
+} from "./gearing";
+import {
   technicalSections,
   type TechnicalValue,
   type TechnicalProps,
@@ -31,9 +38,38 @@ function Values({
     </section>
   );
 }
+function GearingView({ gearing }: { gearing: Gearing }) {
+  const teeth = (value: number | null | undefined) =>
+    value == null ? null : `${value}T`;
+  const values: TechnicalValue[] = [
+    ["Pinion", teeth(gearing.pinion_teeth), undefined, true],
+    ["Spur", teeth(gearing.spur_teeth), undefined, true],
+    [
+      "Internal ratio",
+      formatDriveRatio(gearing.internal_ratio),
+      undefined,
+      true,
+    ],
+    ["Transmission", gearingModes[gearing.mode]],
+  ];
+  if (gearing.mode === "advanced" && gearing.internal_gears) {
+    const gears = gearing.internal_gears;
+    for (const [, pair] of mstGearGroups)
+      for (const [key, label] of pair) values.push([label, teeth(gears[key])]);
+  }
+  values.push([
+    "Final Drive Ratio",
+    formatDriveRatio(finalDriveRatio(gearing)),
+    undefined,
+    true,
+  ]);
+  return <Values title="Gearing" values={values} />;
+}
+
 export function TechnicalData(props: TechnicalProps) {
   const sections = technicalSections(props);
   const hasData =
+    !!props.data.gearing ||
     Boolean(calculateWeightDistribution(props.data.weight_distribution)) ||
     sections.some((section) =>
       section.values.some(
@@ -48,6 +84,7 @@ export function TechnicalData(props: TechnicalProps) {
         <WeightDistributionView
           value={props.data.weight_distribution ?? null}
         />
+        {props.data.gearing && <GearingView gearing={props.data.gearing} />}
         {sections.map((section) => (
           <Values key={section.title} {...section} />
         ))}

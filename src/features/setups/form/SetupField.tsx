@@ -8,12 +8,14 @@ export function SetupField({
   name,
   label,
   numeric = false,
+  integer = false,
   multiline = false,
   required = false,
 }: {
   name: FieldPathByValue<SetupFormValues, string | undefined>;
   label: string;
   numeric?: boolean;
+  integer?: boolean;
   multiline?: boolean;
   required?: boolean;
 }) {
@@ -41,7 +43,7 @@ export function SetupField({
       ) : (
         <input
           type="text"
-          inputMode={numeric ? "decimal" : "text"}
+          inputMode={integer ? "numeric" : numeric ? "decimal" : "text"}
           autoComplete={numeric ? "off" : undefined}
           {...props}
         />

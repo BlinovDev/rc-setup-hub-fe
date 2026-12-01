@@ -61,6 +61,7 @@ export function setupFormDriver(page) {
       Shocks: "shocks",
       "Wheels & tires": "wheels",
       Electronics: "electronics",
+      Gearing: "gearing",
     }[label];
     await page.locator("#section-" + sectionId).waitFor({ state: "visible" });
   };

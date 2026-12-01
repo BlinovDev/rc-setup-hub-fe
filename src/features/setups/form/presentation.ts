@@ -7,6 +7,7 @@ export const sections = [
   ["shocks", "Shocks"],
   ["wheels", "Wheels & tires"],
   ["electronics", "Electronics"],
+  ["gearing", "Gearing"],
   ["weightDistribution", "Weight Distribution"],
 ] as const;
 export type SectionId = (typeof sections)[number][0];
@@ -88,6 +89,7 @@ export const componentSpecs: ComponentSpec[] = [
     label: "Electronics",
     paths: ["electronics"],
   },
+  { id: "gearing", section: "gearing", label: "Gearing", paths: ["gearing"] },
   {
     id: "weight-distribution",
     section: "weightDistribution",

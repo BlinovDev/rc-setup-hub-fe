@@ -1,3 +1,7 @@
+import { useQuery } from "@tanstack/react-query";
+import { modelsOptions } from "../../chassis/queries";
+import { GearingFields } from "./GearingFields";
+import { gearingSelection } from "./gearingDraft";
 import {
   preferredSuspensionView,
   type SuspensionView,
@@ -172,6 +176,20 @@ export function SetupForm({
     control: form.control,
     name: "changeChassis",
   });
+  const selection = useWatch({ control: form.control, name: "selection" });
+  const chassisId = changeChassis ? selection.modelId : setup?.chassis_model_id;
+  const chassisBrand = changeChassis
+    ? selection.brandId
+    : setup?.chassis?.brand_id;
+  const catalog = useQuery({
+    ...modelsOptions(chassisBrand ?? null),
+    enabled: !!chassisId && (changeChassis || active === "gearing"),
+  });
+  const gearModel = catalog.data?.find((model) => model.id === chassisId);
+  const historicalGearing =
+    setup && (chassisId ?? null) === (setup.chassis_model_id ?? null)
+      ? setup.data.gearing
+      : undefined;
   const previousReset = useRef(resetVersion);
   useLayoutEffect(() => {
     if (previousReset.current === resetVersion) return;
@@ -229,7 +247,23 @@ export function SetupForm({
                 event.preventDefault();
                 const values = form.getValues();
                 form.clearErrors();
-                const parsed = setupFormSchema.safeParse(values);
+                const gearing = { ...values.gearing };
+                const { mode } = gearingSelection(
+                  gearing,
+                  gearModel,
+                  historicalGearing,
+                );
+                if (
+                  gearing.mode ||
+                  gearing.pinion.trim() ||
+                  gearing.spur.trim() ||
+                  (mode === "custom" && gearing.customRatio.trim())
+                )
+                  gearing.mode = mode;
+                const parsed = setupFormSchema.safeParse({
+                  ...values,
+                  gearing,
+                });
                 if (!parsed.success) {
                   const next = validationIssues(parsed);
                   setIssues(next);
@@ -526,6 +560,18 @@ export function SetupForm({
                           ))}
                         </fieldset>
                       </ComponentCard>
+                    </section>
+                    <section
+                      hidden={active !== "gearing"}
+                      aria-labelledby="section-gearing"
+                    >
+                      <h2 id="section-gearing" tabIndex={-1}>
+                        Gearing
+                      </h2>
+                      <GearingFields
+                        model={gearModel}
+                        historical={historicalGearing}
+                      />
                     </section>
                     <section
                       hidden={active !== "weightDistribution"}
