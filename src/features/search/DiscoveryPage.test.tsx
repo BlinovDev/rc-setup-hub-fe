@@ -362,3 +362,79 @@ it("catalog 401 clears auth without a separate logged-out state", async () => {
   await screen.findByRole("button", { name: "Sign in" });
   expect(screen.getByRole("combobox", { name: "Brand" })).toBeInTheDocument();
 });
+
+it.each(["all", "mine", "friends"])(
+  "isolates motor filters and resets pagination for %s Explore",
+  async (scope) => {
+    const requests: Record<string, string>[] = [];
+    const endpoint =
+      scope === "all" ? searchUrl : `${apiUrl}/api/v1/setups/visible`;
+    server.use(
+      http.get(endpoint, async ({ request }) => {
+        const query = Object.fromEntries(new URL(request.url).searchParams);
+        requests.push(query);
+        expect(request.credentials).toBe("include");
+        if (query.motor_position === "front") await delay(80);
+        return HttpResponse.json({
+          items: [
+            {
+              ...item,
+              id: query.cursor ? brandB : item.id,
+              title: query.motor_position
+                ? `${query.motor_position} result`
+                : query.cursor
+                  ? "second page"
+                  : "all result",
+            },
+          ],
+          next_cursor: query.motor_position || query.cursor ? null : "old-page",
+        });
+      }),
+    );
+    const { router } = renderSetupRoute(
+      `/?q=track&brand_id=${activeBrand}&model_id=${activeModel}${scope === "all" ? "" : `&scope=${scope}`}`,
+    );
+    await screen.findByText("all result");
+    await userEvent.click(screen.getByText(/Filters/));
+    const motor = screen.getByRole("combobox", { name: "Motor position" });
+    expect(motor).toHaveValue("");
+    await userEvent.click(screen.getByRole("button", { name: "Load more" }));
+    await screen.findByText("second page");
+    await userEvent.selectOptions(motor, "front");
+    expect(screen.queryByText("second page")).not.toBeInTheDocument();
+    await waitFor(() => expect(requests.at(-1)?.motor_position).toBe("front"));
+    await userEvent.selectOptions(motor, "rear");
+    await screen.findByText("rear result");
+    expect(screen.queryByText("all result")).not.toBeInTheDocument();
+    expect(screen.queryByText("front result")).not.toBeInTheDocument();
+    await userEvent.selectOptions(motor, "front");
+    await screen.findByText("front result");
+    expect(screen.queryByText("rear result")).not.toBeInTheDocument();
+    for (const query of requests.filter((q) => q.motor_position)) {
+      expect(query).toMatchObject({
+        q: "track",
+        brand_id: activeBrand,
+        model_id: activeModel,
+        limit: "20",
+      });
+      expect(query.cursor).toBeUndefined();
+      expect(query.scope).toBe(scope === "all" ? undefined : scope);
+    }
+    expect(router.state.location.search).toContain("motor_position=front");
+    await userEvent.selectOptions(motor, "");
+    await screen.findByText("all result");
+    expect(router.state.location.search).not.toContain("motor_position");
+    expect(requests.at(-1)?.motor_position).toBeUndefined();
+    await userEvent.selectOptions(motor, "rear");
+    await screen.findByText("rear result");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Clear chassis filters" }),
+    );
+    await screen.findByText("all result");
+    expect(motor).toHaveValue("");
+    expect(router.state.location.search).not.toMatch(
+      /motor_position|brand_id|model_id/,
+    );
+    expect(router.state.location.search).toContain("q=track");
+  },
+);

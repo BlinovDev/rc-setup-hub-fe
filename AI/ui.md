@@ -29,6 +29,10 @@ Keep changes scoped; this rule does not authorize unrelated redesigns.
 | /settings | Authenticated own-profile editor: nickname/social links, immediate avatar upload/crop/replace/remove and read-only account email |
 | /compare | Select exactly two visible setups; bookmarkable sides and All available/Mine/Friends/Same model presets |
 
+The Explore Filters panel includes Motor position (All motor positions / Front motor /
+Rear motor). All omits the parameter; changes reset cursor pagination and are reflected
+in the URL. Clear chassis filters also clears motor position while preserving text/scope.
+
 Discovery clears model when brand changes. Public Explore stays the default; Mine and Friends
 are explicit authenticated presets, server-filtered before pagination. Search/chassis fields
 are collapsed in mobile Filters; active criteria remain removable outside the panel. All

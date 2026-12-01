@@ -92,6 +92,16 @@ try {
   for (const width of [390, 1280]) {
     for (const scenario of [
       { name: "home", path: "/", endpoint: "/api/v1/setups/search" },
+      {
+        name: "home-front",
+        path: "/?motor_position=front",
+        endpoint: "/api/v1/setups/search",
+      },
+      {
+        name: "home-rear",
+        path: "/?motor_position=rear",
+        endpoint: "/api/v1/setups/search",
+      },
       { name: "my-setups", path: "/my/setups", endpoint: "/api/v1/me/setups" },
       {
         name: "compare-selector",
@@ -114,6 +124,15 @@ try {
       await page.route(`${api}/**`, async (route) => {
         const path = new URL(route.request().url()).pathname;
         requests.push(path);
+        if (path === "/api/v1/setups/search") {
+          const expected = new URL(scenario.path, origin).searchParams.get(
+            "motor_position",
+          );
+          assert.equal(
+            new URL(route.request().url()).searchParams.get("motor_position"),
+            expected,
+          );
+        }
         await delay(120);
         let body;
         if (path === "/api/v1/me") body = user;

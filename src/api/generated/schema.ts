@@ -672,6 +672,11 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+            /**
+             * @description Optional model characteristic; null means unspecified. Only administrators may change it. Existing models are not automatically classified.
+             * @enum {string|null}
+             */
+            motor_position?: "front" | "rear" | null;
         };
         /** @description Independent optional components per axle. Empty/null blocks and parents are omitted. Additive schema-v1 extension without defaults or migration. */
         RunningGear: {
@@ -1887,9 +1892,11 @@ export interface operations {
                 brand_id?: string;
                 /** @description Filter by exact historical chassis model. Valid nonexistent UUID yields zero results. */
                 model_id?: string;
+                /** @description Narrow the authorized results by current model position before pagination. Filters combine with AND. Omit for all positions; unspecified/custom chassis never match explicit values. Empty, duplicate or unsupported values return 400. Repeat on cursor requests. */
+                motor_position?: "front" | "rear";
                 /** @description Maximum page size. */
                 limit?: number;
-                /** @description Opaque next-page cursor from the previous response. Invalid cursor returns 400. Repeat q/brand_id/model_id and desired limit on subsequent requests. */
+                /** @description Opaque next-page cursor from the previous response. Invalid cursor returns 400. Repeat q/brand_id/model_id/motor_position and desired limit on subsequent requests. */
                 cursor?: string;
             };
             header?: never;
@@ -1924,9 +1931,11 @@ export interface operations {
                 brand_id?: string;
                 /** @description Filter by exact historical chassis model. Valid nonexistent UUID yields zero results. */
                 model_id?: string;
+                /** @description Narrow the authorized results by current model position before pagination. Filters combine with AND. Omit for all positions; unspecified/custom chassis never match explicit values. Empty, duplicate or unsupported values return 400. Repeat on cursor requests. */
+                motor_position?: "front" | "rear";
                 /** @description Maximum page size. */
                 limit?: number;
-                /** @description Opaque next-page cursor from the previous response. Invalid cursor returns 400. Repeat q/brand_id/model_id and desired limit on subsequent requests. */
+                /** @description Opaque next-page cursor from the previous response. Invalid cursor returns 400. Repeat q/brand_id/model_id/motor_position and desired limit on subsequent requests. */
                 cursor?: string;
             };
             header?: never;
@@ -2233,6 +2242,8 @@ export interface operations {
                 brand_id?: string;
                 /** @description Filter by exact historical chassis model. Valid nonexistent UUID yields zero results. */
                 model_id?: string;
+                /** @description Narrow the authorized results by current model position before pagination. Filters combine with AND. Omit for all positions; unspecified/custom chassis never match explicit values. Empty, duplicate or unsupported values return 400. Repeat on cursor requests. */
+                motor_position?: "front" | "rear";
                 /** @description Maximum page size. */
                 limit?: number;
                 /** @description Opaque next-page cursor from the previous response. Invalid cursor returns 400. Repeat q/brand_id/model_id and desired limit on subsequent requests. */

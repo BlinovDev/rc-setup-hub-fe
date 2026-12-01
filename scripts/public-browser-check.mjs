@@ -284,6 +284,7 @@ try {
       writes = 0,
       oauth = 0,
       protectedLists = 0;
+    const motorRequests = [];
     const errors = [],
       pending = new Set();
     page.on("pageerror", (error) => errors.push(String(error)));
@@ -347,6 +348,7 @@ try {
         body = { error: "No session" };
       } else if (path === "/api/v1/chassis/brands") body = [];
       else if (path === "/api/v1/setups/search") {
+        motorRequests.push(Object.fromEntries(url.searchParams));
         if (failSearch) {
           status = 429;
           body = { error: "not for display" };
@@ -446,6 +448,32 @@ try {
         const filters = page.locator(".search-filters");
         if (!(await filters.getAttribute("open")))
           await filters.locator("summary").click();
+      }
+      const motor = page.getByRole("combobox", { name: "Motor position" });
+      assert.equal(await motor.inputValue(), "");
+      for (const position of ["front", "rear", ""]) {
+        const response = page.waitForResponse((r) => {
+          const url = new URL(r.url());
+          return (
+            url.pathname === "/api/v1/setups/search" &&
+            (url.searchParams.get("motor_position") ?? "") === position &&
+            !url.searchParams.has("cursor")
+          );
+        });
+        await motor.selectOption(position);
+        await response;
+        assert.equal(await motor.inputValue(), position);
+        assert.equal(
+          new URL(page.url()).searchParams.get("motor_position"),
+          position || null,
+        );
+        assert.equal(motorRequests.at(-1).cursor, undefined);
+        assert.equal(motorRequests.at(-1).q, "drift");
+        assert.equal(
+          await page.getByText("Second public setup", { exact: true }).count(),
+          0,
+        );
+        await noOverflow();
       }
       await page
         .getByRole("textbox", { name: "Title or owner nickname" })
