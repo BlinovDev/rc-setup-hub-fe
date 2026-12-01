@@ -788,11 +788,28 @@ try {
           return route.fulfill({
             headers,
             json: {
-              left: { ...a, data: { weight_distribution: weight } },
+              left: {
+                ...a,
+                data: {
+                  weight_distribution: weight,
+                  gearing: {
+                    mode: "stock",
+                    pinion_teeth: 24,
+                    spur_teeth: 84,
+                    internal_ratio: 2.6,
+                  },
+                },
+              },
               right: {
                 ...b,
                 data: {
                   weight_distribution: { ...weight, rear_right_g: 429.1001 },
+                  gearing: {
+                    mode: "custom",
+                    pinion_teeth: 24,
+                    spur_teeth: 84,
+                    internal_ratio: 3,
+                  },
                 },
               },
             },
@@ -829,6 +846,48 @@ try {
             await cell.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
             "decimal total must fit its cell",
           );
+        }
+        if (width === 320 || width === 1280) {
+          const gearing = page.getByRole("region", {
+            name: "Gearing",
+            exact: true,
+          });
+          assert.equal(await gearing.getByRole("rowheader").count(), 1);
+          assert.deepEqual(await gearing.getByRole("cell").allTextContents(), [
+            "9.10:1",
+            "10.50:1",
+          ]);
+          const help = gearing.getByRole("button", {
+            name: "About Final Drive Ratio",
+          });
+          const explainer = page.getByText(
+            /The number of motor revolutions required/,
+          );
+          if (mobile) {
+            await help.tap();
+          } else {
+            await help.hover();
+          }
+          await explainer.waitFor();
+          const rect = await explainer.boundingBox();
+          assert(
+            rect && rect.x >= 0 && rect.x + rect.width <= width,
+            "FDR explanation overflows viewport",
+          );
+          if (mobile) {
+            // Light-dismiss by tapping an enabled point outside the popover.
+            await page.touchscreen.tap(width - 3, 5);
+          } else {
+            await page.keyboard.press("Escape");
+          }
+          await explainer.waitFor({ state: "hidden" });
+          if (!mobile) {
+            await page.keyboard.press("Tab");
+            await help.focus();
+            await explainer.waitFor();
+            await page.keyboard.press("Escape");
+            await explainer.waitFor({ state: "hidden" });
+          }
         }
         assert.deepEqual(unexpected, []);
         assert.deepEqual(errors, []);

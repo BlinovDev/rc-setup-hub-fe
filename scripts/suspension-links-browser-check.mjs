@@ -1,22 +1,37 @@
 import { chromium, webkit, devices } from "playwright";
-import { spawn } from "node:child_process";
+import { createServer } from "vite";
 import { mkdir } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { setupFormDriver } from "./setup-form-driver.mjs";
-const origin = "http://127.0.0.1:5177",
-  api = "http://127.0.0.1:8084";
-const vite = spawn(
-  process.execPath,
-  [
-    "node_modules/vite/bin/vite.js",
-    "--host",
-    "127.0.0.1",
-    "--port",
-    "5177",
-    "--strictPort",
+const origin = "http://127.0.0.1:5177";
+process.env.VITE_API_URL = origin;
+let respondToAPI;
+const vite = await createServer({
+  server: { host: "127.0.0.1", port: 5177, strictPort: true },
+  plugins: [
+    {
+      name: "suspension-links-api-fixtures",
+      configureServer(server) {
+        server.middlewares.use("/api", (request, response, next) => {
+          if (!respondToAPI) return next();
+          respondToAPI(request, `/api${request.url}`)
+            .then(({ status = 200, json }) => {
+              response.writeHead(status, {
+                "content-type": "application/json",
+              });
+              response.end(JSON.stringify(json));
+            })
+            .catch(next);
+        });
+      },
+    },
   ],
-  { env: { ...process.env, VITE_API_URL: api }, stdio: "ignore" },
-);
+});
+async function readJSON(request) {
+  const chunks = [];
+  for await (const chunk of request) chunks.push(chunk);
+  return JSON.parse(Buffer.concat(chunks).toString());
+}
 const user = {
   id: "99999999-9999-4999-8999-999999999999",
   nickname: "Pilot",
@@ -45,17 +60,19 @@ const base = {
   created_at: user.created_at,
   updated_at: user.created_at,
 };
+const gearingBrand = "33333333-3333-4333-8333-333333333333";
+const gearingModel = "44444444-4444-4444-8444-444444444444";
+const factoryGears = {
+  gear_a: 30,
+  gear_b: 28,
+  tail_gear_a: 38,
+  tail_gear_b: 19,
+  big_bevel_gear: 40,
+  small_bevel_gear: 13,
+};
 let browser;
 try {
-  for (let i = 0; i < 100; i++) {
-    try {
-      await fetch(origin);
-      break;
-    } catch {
-      if (i === 99) throw Error("Links Vite unavailable");
-      await new Promise((r) => setTimeout(r, 100));
-    }
-  }
+  await vite.listen();
   await mkdir("artifacts/links-qa", { recursive: true });
   for (const engine of ["chromium", "webkit"]) {
     browser = await { chromium, webkit }[engine].launch({ headless: true });
@@ -89,72 +106,64 @@ try {
         posts = [],
         patches = [];
       try {
-        const headers = {
-          "access-control-allow-origin": origin,
-          "access-control-allow-credentials": "true",
-        };
-        await page.route(api + "/**", async (route) => {
-          const r = route.request(),
-            u = new URL(r.url()),
-            p = u.pathname;
-          if (r.method() === "OPTIONS")
-            return route.fulfill({
-              status: 204,
-              headers: {
-                ...headers,
-                "access-control-allow-methods": "GET, POST, PATCH, OPTIONS",
-                "access-control-allow-headers": "content-type",
-              },
-            });
+        // A real HTTP response also covers reads that outlive a WebKit navigation.
+        respondToAPI = async (request, path) => {
+          const p = new URL(path, origin).pathname;
           if (p === "/api/v1/me")
-            return route.fulfill({
+            return {
               status: member ? 200 : 401,
-              headers,
               json: member ? user : {},
-            });
-          if (p === "/api/v1/auth/logout" && r.method() === "POST") {
+            };
+          if (p === "/api/v1/auth/logout" && request.method === "POST") {
             member = false;
-            return route.fulfill({ status: 204, headers });
+            return { status: 204 };
           }
-          if (p === "/api/v1/chassis/brands")
-            return route.fulfill({ headers, json: [] });
-          if (p === "/api/v1/me/setups")
-            return route.fulfill({ headers, json: [saved] });
-          if (p === "/api/v1/setups" && r.method() === "POST") {
+          if (p === "/api/v1/chassis/brands") return { json: [] };
+          if (p === `/api/v1/chassis/brands/${gearingBrand}/models`)
+            return {
+              json: [
+                {
+                  id: gearingModel,
+                  name: "Model",
+                  internal_ratio: 2.6,
+                  transmission_type: "mst_three_stage",
+                  factory_gears: factoryGears,
+                },
+              ],
+            };
+          if (p === "/api/v1/me/setups") return { json: [saved] };
+          if (p === "/api/v1/setups" && request.method === "POST") {
             assert(member);
-            const body = r.postDataJSON();
+            const body = await readJSON(request);
             posts.push(body);
             saved = { ...base, ...body };
-            return route.fulfill({ status: 201, headers, json: saved });
+            return { status: 201, json: saved };
           }
           if (p === `/api/v1/setups/${id}`) {
-            if (r.method() === "PATCH") {
+            if (request.method === "PATCH") {
               assert(member);
-              const body = r.postDataJSON();
+              const body = await readJSON(request);
               patches.push(body);
               saved = { ...saved, ...body };
             }
-            return route.fulfill({ headers, json: saved });
+            return { json: saved };
           }
           if (p === `/api/v1/users/${user.id}`)
-            return route.fulfill({
-              headers,
+            return {
               json: { id: user.id, nickname: user.nickname, avatar_url: null },
-            });
-          if (p === `/api/v1/setups/${id}/photos`)
-            return route.fulfill({ headers, json: [] });
+            };
+          if (p === `/api/v1/setups/${id}/photos`) return { json: [] };
           if (p === "/api/v1/setups/compare")
-            return route.fulfill({
+            return {
               status: !member && saved.visibility !== "public" ? 404 : 200,
-              headers,
               json:
                 !member && saved.visibility !== "public"
                   ? {}
                   : { left: saved, right: other },
-            });
-          unexpected.push(`${r.method()} ${p}`);
-          return route.abort();
-        });
+            };
+          unexpected.push(`${request.method} ${p}`);
+          return { status: 501 };
+        };
         const select = setupFormDriver(page).select;
         const tab = (name) => page.getByRole("tab", { name, exact: true });
         const input = (name) => page.getByLabel(name, { exact: true });
@@ -516,6 +525,82 @@ try {
         );
         assert.equal(patches.length, 3);
         assert.equal(posts.length, 1);
+        if (width === 320 || width === 1280) {
+          member = true;
+          // The previous read-only comparison deliberately used invalid legacy 0.
+          saved.data.suspension.front.upper_arm_length_mm = 43.5;
+          saved.chassis_model_id = gearingModel;
+          saved.chassis = {
+            brand_id: gearingBrand,
+            brand_name: "Brand",
+            model_id: gearingModel,
+            model_name: "Model",
+          };
+          await page.goto(origin + `/my/setups/${id}/edit`);
+          await select("Gearing");
+          const stock = page.getByRole("radio", { name: "Stock", exact: true });
+          const custom = page.getByRole("radio", {
+            name: "Custom",
+            exact: true,
+          });
+          const advanced = page.getByRole("radio", {
+            name: "Advanced",
+            exact: true,
+          });
+          await advanced.waitFor();
+          assert(await stock.isChecked());
+          const boxes = await Promise.all(
+            [stock, custom, advanced].map((radio) =>
+              radio.locator("..").boundingBox(),
+            ),
+          );
+          assert(
+            boxes.every(
+              (box) =>
+                box &&
+                Math.abs(box.y - boxes[0].y) < 1 &&
+                Math.abs(box.width - boxes[0].width) < 1,
+            ),
+            "equal-width gearing segments stay on one row",
+          );
+          await input("Pinion (T)").fill("24");
+          await input("Spur (T)").fill("84");
+          const fdr = page.getByLabel("Final Drive Ratio", { exact: true });
+          assert.equal(await fdr.textContent(), "9.10:1");
+          await stock.focus();
+          await page.keyboard.press("ArrowRight");
+          assert(await custom.isChecked());
+          await input("Custom internal ratio").fill("2,85");
+          assert.equal(await fdr.textContent(), "9.98:1");
+          await custom.focus();
+          await page.keyboard.press("ArrowRight");
+          assert(await advanced.isChecked());
+          assert.equal(await input("Gear B (driving) (T)").inputValue(), "28");
+          assert.equal(await fdr.textContent(), "23.08:1");
+          assert(
+            await page.evaluate(
+              () => document.documentElement.scrollWidth <= innerWidth + 1,
+            ),
+            "Advanced gearing overflows page",
+          );
+          await page.keyboard.press("ArrowLeft");
+          assert.equal(
+            await input("Custom internal ratio").inputValue(),
+            "2,85",
+          );
+          await button("Save setup").click();
+          await page
+            .getByRole("link", { name: "Edit setup", exact: true })
+            .waitFor();
+          assert.deepEqual(patches.at(-1).data.gearing, {
+            mode: "custom",
+            pinion_teeth: 24,
+            spur_teeth: 84,
+            internal_ratio: 2.85,
+          });
+          assert(await page.getByText("9.98:1", { exact: true }).isVisible());
+          assert.equal(patches.length, 4);
+        }
         assert.deepEqual(errors, []);
         assert.deepEqual(unexpected, []);
         console.log(
@@ -532,6 +617,7 @@ try {
         throw error;
       } finally {
         await context.close();
+        respondToAPI = undefined;
       }
     }
     await browser.close();
@@ -539,5 +625,5 @@ try {
   }
 } finally {
   await browser?.close();
-  vite.kill("SIGTERM");
+  await vite.close();
 }

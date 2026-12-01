@@ -1,3 +1,4 @@
+import { gearingSchema } from "./gearingDraft";
 import { standardLinks } from "../suspensionLinks";
 import { z } from "zod";
 import { differentialTypes } from "../differential";
@@ -238,6 +239,7 @@ export const setupFormSchema = z
       gyro: text(200),
       radio: text(200),
     }),
+    gearing: gearingSchema,
     weightDistribution: z
       .object({
         front_left_g: z.string(),

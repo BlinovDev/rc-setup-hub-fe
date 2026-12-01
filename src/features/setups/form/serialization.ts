@@ -1,3 +1,4 @@
+import { gearingToDraft, serializeGearing } from "./gearingDraft";
 import {
   standardLinks,
   suspensionLengths,
@@ -143,6 +144,7 @@ export function setupToForm(setup?: Schemas["Setup"]): SetupFormValues {
       gyro: setup?.data.electronics?.gyro ?? "",
       radio: setup?.data.electronics?.radio ?? "",
     },
+    gearing: gearingToDraft(setup?.data.gearing),
     weightDistribution: {
       front_left_g: numberInput(setup?.data.weight_distribution?.front_left_g),
       front_right_g: numberInput(
@@ -348,6 +350,8 @@ export function serializeData(values: SetupFormValues): Schemas["SetupDataV1"] {
     }
     data.weight_distribution = measurement;
   }
+  const gearing = serializeGearing(values.gearing);
+  if (gearing) data.gearing = gearing;
   return data;
 }
 function common(values: SetupFormValues) {
@@ -374,6 +378,8 @@ export function serializeCreate(
 }
 export function serializePatch(values: SetupFormValues): Schemas["PatchSetup"] {
   const body: Schemas["PatchSetup"] = common(values);
+  if (values.gearing.mode === "stock" && values.gearing.refreshStock)
+    body.refresh_stock_gearing = true;
   if (values.changeChassis)
     body.chassis_model_id = chassisModelId(values.selection);
   return body;

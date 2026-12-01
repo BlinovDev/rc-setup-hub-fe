@@ -1,3 +1,4 @@
+import { FDRHelp } from "./FDRHelp";
 import { FilterPanel } from "../search/FilterPanel";
 import { SetupPresets, type SetupScope } from "../search/SetupPresets";
 import { PhotoImage } from "../setups/photos/PhotoImage";
@@ -461,6 +462,7 @@ export function ComparisonTables({
                   >
                     <th scope="row">
                       {row.label}
+                      {row.key === "fdr:0" && <FDRHelp />}
                       {row.different &&
                         row.left !== null &&
                         row.right !== null && (

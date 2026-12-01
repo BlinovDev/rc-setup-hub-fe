@@ -23,12 +23,12 @@ function form(pending = false, blocked = false) {
     </QueryClientProvider>
   );
 }
-it("offers seven section buttons and one current location", () => {
+it("offers eight section buttons and one current location", () => {
   render(form());
   const buttons = within(
     screen.getByRole("navigation", { name: "Setup sections" }),
   ).getAllByRole("button");
-  expect(buttons).toHaveLength(7);
+  expect(buttons).toHaveLength(8);
   expect(
     buttons.filter(
       (button) => button.getAttribute("aria-current") === "location",

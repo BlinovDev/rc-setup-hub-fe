@@ -276,3 +276,53 @@ it("keeps raw weight identities and calculations when formatted values coincide"
   });
   expect(a.data.weight_distribution).toEqual(measurement);
 });
+
+it("compares only saved FDR across gearing modes at the displayed precision", () => {
+  const a = setup({
+    gearing: {
+      mode: "stock",
+      pinion_teeth: 24,
+      spur_teeth: 84,
+      internal_ratio: 2.6,
+    },
+  });
+  const b = setup({
+    gearing: {
+      mode: "custom",
+      pinion_teeth: 12,
+      spur_teeth: 42,
+      internal_ratio: 2.600000000000001,
+    },
+  });
+  const gear = (left: Setup, right: Setup, only = false) =>
+    comparisonSections(left, right, only).find((s) => s.title === "Gearing");
+  expect(gear(a, b)?.rows).toMatchObject([
+    {
+      label: "Final Drive Ratio",
+      left: "9.10:1",
+      right: "9.10:1",
+      different: false,
+      leftNumber: null,
+      rightNumber: null,
+    },
+  ]);
+  expect(gear(a, b, true)).toBeUndefined();
+  expect(
+    gear(a, setup({ gearing: { mode: "custom", pinion_teeth: 20 } }))?.rows[0],
+  ).toMatchObject({ left: "9.10:1", right: null });
+  expect(gear(a, setup(), true)).toBeUndefined();
+  expect(
+    gear(
+      a,
+      setup({
+        gearing: {
+          mode: "custom",
+          pinion_teeth: 24,
+          spur_teeth: 84,
+          internal_ratio: 3,
+        },
+      }),
+      true,
+    )?.rows,
+  ).toMatchObject([{ left: "9.10:1", right: "10.50:1", different: true }]);
+});
