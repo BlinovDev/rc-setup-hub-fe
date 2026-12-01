@@ -48,8 +48,8 @@ export function DiscoveryPage() {
       <section className="space-y-4">
         <h2 className="page-title">Explore</h2>
         <InlineNotice tone="error">
-          Invalid search filters. Use a valid UUID and search text of at most
-          100 characters without null characters.
+          Invalid search filters. Choose a valid motor position and UUID, with
+          search text of at most 100 characters without null characters.
         </InlineNotice>
         <Button onClick={() => setParams({})}>Reset filters</Button>
       </section>
@@ -110,7 +110,16 @@ export function DiscoveryPage() {
           </Button>
         </div>
       )}
-      <FilterPanel active={!!(filters.q || filters.brandId || filters.modelId)}>
+      <FilterPanel
+        active={
+          !!(
+            filters.q ||
+            filters.brandId ||
+            filters.modelId ||
+            filters.motorPosition
+          )
+        }
+      >
         <SearchForm
           key={filters.q}
           initialText={filters.q}
@@ -164,6 +173,28 @@ export function DiscoveryPage() {
               ))}
             </select>
           </label>
+          <label className="grid min-w-0 gap-1">
+            Motor position
+            <select
+              className="rounded border p-2"
+              value={filters.motorPosition ?? ""}
+              onChange={(event) =>
+                update({
+                  ...filters,
+                  motorPosition:
+                    event.target.value === "front"
+                      ? "front"
+                      : event.target.value === "rear"
+                        ? "rear"
+                        : null,
+                })
+              }
+            >
+              <option value="">All motor positions</option>
+              <option value="front">Front motor</option>
+              <option value="rear">Rear motor</option>
+            </select>
+          </label>
         </div>
         {brands.isPending && <LoadingState>Loading brands…</LoadingState>}
         {brands.isError && (
@@ -195,9 +226,16 @@ export function DiscoveryPage() {
           </InlineNotice>
         )}
         {models.data?.length === 0 && <p>No active models available.</p>}
-        {(filters.brandId || filters.modelId) && (
+        {(filters.brandId || filters.modelId || filters.motorPosition) && (
           <Button
-            onClick={() => update({ ...filters, brandId: null, modelId: null })}
+            onClick={() =>
+              update({
+                ...filters,
+                brandId: null,
+                modelId: null,
+                motorPosition: null,
+              })
+            }
           >
             Clear chassis filters
           </Button>

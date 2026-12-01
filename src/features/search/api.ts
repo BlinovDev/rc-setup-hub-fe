@@ -13,6 +13,7 @@ export async function searchSetups(
   if (filters.q) query.q = filters.q;
   if (filters.brandId) query.brand_id = filters.brandId;
   if (filters.modelId) query.model_id = filters.modelId;
+  if (filters.motorPosition) query.motor_position = filters.motorPosition;
   if (cursor) query.cursor = cursor;
   const personal = filters.scope && filters.scope !== "all";
   const { data, response } = await apiClient.GET(

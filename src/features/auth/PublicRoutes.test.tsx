@@ -531,3 +531,43 @@ it.each(["pending", "rejected"] as const)(
     expect(robots()).toBe("noindex, nofollow");
   },
 );
+
+it("guest motor filters preserve loading, error, empty and reset behavior", async () => {
+  let fail = true;
+  const seen: (string | null)[] = [];
+  server.use(
+    http.get(`${apiUrl}/api/v1/setups/search`, async ({ request }) => {
+      const position = new URL(request.url).searchParams.get("motor_position");
+      seen.push(position);
+      if (position === "front") {
+        await new Promise((resolve) => setTimeout(resolve, 80));
+        return HttpResponse.json({ items: [], next_cursor: null });
+      }
+      if (position === "rear" && fail)
+        return HttpResponse.json({ error: "private error" }, { status: 500 });
+      return HttpResponse.json({ items: [item], next_cursor: null });
+    }),
+  );
+  const { router } = show("/");
+  await screen.findByText(item.title);
+  await userEvent.click(screen.getByText(/Filters/));
+  const motor = screen.getByRole("combobox", { name: "Motor position" });
+  expect(motor).toHaveValue("");
+  await userEvent.selectOptions(motor, "front");
+  expect(screen.queryByText(item.title)).not.toBeInTheDocument();
+  expect(screen.getByText("Loading setups…")).toBeVisible();
+  await screen.findByText("No setups match these filters.");
+  await userEvent.selectOptions(motor, "rear");
+  await screen.findByText(/Unable to load setups/);
+  expect(screen.queryByText("private error")).not.toBeInTheDocument();
+  fail = false;
+  await userEvent.click(screen.getByRole("button", { name: "Retry search" }));
+  await screen.findByText(item.title);
+  await userEvent.click(
+    screen.getByRole("button", { name: "Clear chassis filters" }),
+  );
+  await waitFor(() => expect(router.state.location.search).toBe(""));
+  expect(motor).toHaveValue("");
+  expect(seen).toContain("front");
+  expect(seen).toContain("rear");
+});
