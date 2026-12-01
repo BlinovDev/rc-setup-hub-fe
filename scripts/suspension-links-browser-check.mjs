@@ -1,24 +1,37 @@
 import { chromium, webkit, devices } from "playwright";
-import { spawn } from "node:child_process";
+import { createServer } from "vite";
 import { mkdir } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { setupFormDriver } from "./setup-form-driver.mjs";
 const origin = "http://127.0.0.1:5177";
-// Match the deployed same-origin API. WebKit can report cancelled cross-origin
-// mocked reads as CORS page errors when this scenario navigates between pages.
-const api = origin;
-const vite = spawn(
-  process.execPath,
-  [
-    "node_modules/vite/bin/vite.js",
-    "--host",
-    "127.0.0.1",
-    "--port",
-    "5177",
-    "--strictPort",
+process.env.VITE_API_URL = origin;
+let respondToAPI;
+const vite = await createServer({
+  server: { host: "127.0.0.1", port: 5177, strictPort: true },
+  plugins: [
+    {
+      name: "suspension-links-api-fixtures",
+      configureServer(server) {
+        server.middlewares.use("/api", (request, response, next) => {
+          if (!respondToAPI) return next();
+          respondToAPI(request, `/api${request.url}`)
+            .then(({ status = 200, json }) => {
+              response.writeHead(status, {
+                "content-type": "application/json",
+              });
+              response.end(JSON.stringify(json));
+            })
+            .catch(next);
+        });
+      },
+    },
   ],
-  { env: { ...process.env, VITE_API_URL: api }, stdio: "ignore" },
-);
+});
+async function readJSON(request) {
+  const chunks = [];
+  for await (const chunk of request) chunks.push(chunk);
+  return JSON.parse(Buffer.concat(chunks).toString());
+}
 const user = {
   id: "99999999-9999-4999-8999-999999999999",
   nickname: "Pilot",
@@ -59,15 +72,7 @@ const factoryGears = {
 };
 let browser;
 try {
-  for (let i = 0; i < 100; i++) {
-    try {
-      await fetch(origin);
-      break;
-    } catch {
-      if (i === 99) throw Error("Links Vite unavailable");
-      await new Promise((r) => setTimeout(r, 100));
-    }
-  }
+  await vite.listen();
   await mkdir("artifacts/links-qa", { recursive: true });
   for (const engine of ["chromium", "webkit"]) {
     browser = await { chromium, webkit }[engine].launch({ headless: true });
@@ -101,38 +106,21 @@ try {
         posts = [],
         patches = [];
       try {
-        const headers = {
-          "access-control-allow-origin": origin,
-          "access-control-allow-credentials": "true",
-        };
-        await page.route(api + "/api/**", async (route) => {
-          const r = route.request(),
-            u = new URL(r.url()),
-            p = u.pathname;
-          if (r.method() === "OPTIONS")
-            return route.fulfill({
-              status: 204,
-              headers: {
-                ...headers,
-                "access-control-allow-methods": "GET, POST, PATCH, OPTIONS",
-                "access-control-allow-headers": "content-type",
-              },
-            });
+        // A real HTTP response also covers reads that outlive a WebKit navigation.
+        respondToAPI = async (request, path) => {
+          const p = new URL(path, origin).pathname;
           if (p === "/api/v1/me")
-            return route.fulfill({
+            return {
               status: member ? 200 : 401,
-              headers,
               json: member ? user : {},
-            });
-          if (p === "/api/v1/auth/logout" && r.method() === "POST") {
+            };
+          if (p === "/api/v1/auth/logout" && request.method === "POST") {
             member = false;
-            return route.fulfill({ status: 204, headers });
+            return { status: 204 };
           }
-          if (p === "/api/v1/chassis/brands")
-            return route.fulfill({ headers, json: [] });
+          if (p === "/api/v1/chassis/brands") return { json: [] };
           if (p === `/api/v1/chassis/brands/${gearingBrand}/models`)
-            return route.fulfill({
-              headers,
+            return {
               json: [
                 {
                   id: gearingModel,
@@ -142,44 +130,40 @@ try {
                   factory_gears: factoryGears,
                 },
               ],
-            });
-          if (p === "/api/v1/me/setups")
-            return route.fulfill({ headers, json: [saved] });
-          if (p === "/api/v1/setups" && r.method() === "POST") {
+            };
+          if (p === "/api/v1/me/setups") return { json: [saved] };
+          if (p === "/api/v1/setups" && request.method === "POST") {
             assert(member);
-            const body = r.postDataJSON();
+            const body = await readJSON(request);
             posts.push(body);
             saved = { ...base, ...body };
-            return route.fulfill({ status: 201, headers, json: saved });
+            return { status: 201, json: saved };
           }
           if (p === `/api/v1/setups/${id}`) {
-            if (r.method() === "PATCH") {
+            if (request.method === "PATCH") {
               assert(member);
-              const body = r.postDataJSON();
+              const body = await readJSON(request);
               patches.push(body);
               saved = { ...saved, ...body };
             }
-            return route.fulfill({ headers, json: saved });
+            return { json: saved };
           }
           if (p === `/api/v1/users/${user.id}`)
-            return route.fulfill({
-              headers,
+            return {
               json: { id: user.id, nickname: user.nickname, avatar_url: null },
-            });
-          if (p === `/api/v1/setups/${id}/photos`)
-            return route.fulfill({ headers, json: [] });
+            };
+          if (p === `/api/v1/setups/${id}/photos`) return { json: [] };
           if (p === "/api/v1/setups/compare")
-            return route.fulfill({
+            return {
               status: !member && saved.visibility !== "public" ? 404 : 200,
-              headers,
               json:
                 !member && saved.visibility !== "public"
                   ? {}
                   : { left: saved, right: other },
-            });
-          unexpected.push(`${r.method()} ${p}`);
-          return route.abort();
-        });
+            };
+          unexpected.push(`${request.method} ${p}`);
+          return { status: 501 };
+        };
         const select = setupFormDriver(page).select;
         const tab = (name) => page.getByRole("tab", { name, exact: true });
         const input = (name) => page.getByLabel(name, { exact: true });
@@ -633,6 +617,7 @@ try {
         throw error;
       } finally {
         await context.close();
+        respondToAPI = undefined;
       }
     }
     await browser.close();
@@ -640,5 +625,5 @@ try {
   }
 } finally {
   await browser?.close();
-  vite.kill("SIGTERM");
+  await vite.close();
 }
