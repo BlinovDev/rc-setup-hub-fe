@@ -3,8 +3,10 @@ import { spawn } from "node:child_process";
 import { mkdir } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { setupFormDriver } from "./setup-form-driver.mjs";
-const origin = "http://127.0.0.1:5177",
-  api = "http://127.0.0.1:8084";
+const origin = "http://127.0.0.1:5177";
+// Match the deployed same-origin API. WebKit can report cancelled cross-origin
+// mocked reads as CORS page errors when this scenario navigates between pages.
+const api = origin;
 const vite = spawn(
   process.execPath,
   [
@@ -103,7 +105,7 @@ try {
           "access-control-allow-origin": origin,
           "access-control-allow-credentials": "true",
         };
-        await page.route(api + "/**", async (route) => {
+        await page.route(api + "/api/**", async (route) => {
           const r = route.request(),
             u = new URL(r.url()),
             p = u.pathname;
